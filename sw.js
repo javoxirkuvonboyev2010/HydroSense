@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hydrosense-cache-v1';
+const CACHE_NAME = 'hydrosense-cache-v2';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -19,13 +19,13 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// Activate event - clean up old caches
+// Activate event - clean up old caches (specifically old hydrosense caches)
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((cache) => {
-          if (cache !== CACHE_NAME) {
+          if (cache.startsWith('hydrosense-') && cache !== CACHE_NAME) {
             return caches.delete(cache);
           }
         })
