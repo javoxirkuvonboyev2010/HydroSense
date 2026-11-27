@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HydroSense - Flood Impact Analysis</title>
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar / Analysis Panel -->
+        <aside class="sidebar">
+            <header class="sidebar-header">
+                <div class="logo">
+                    <i class="fa-solid fa-water"></i>
+                    <span>HydroSense</span>
+                </div>
+                <span class="badge">v1.0.0</span>
+            </header>
+
+            <div class="sidebar-content">
+                <!-- Control Section -->
+                <section class="control-section">
+                    <h2><i class="fa-solid fa-sliders"></i> Tahlil Parametrlari</h2>
+                    <div class="form-group">
+                        <label for="regionSelect">Hududni Tanlash</label>
+                        <select id="regionSelect">
+                            <option value="tashkent">Toshkent viloyati / Chirchiq havzasi</option>
+                            <option value="fergana">Farg'ona vodiysi / Sirdaryo</option>
+                            <option value="samarkand">Samarqand / Zarafshon</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="waterLevel">Suv sathi ko'tarilishi (metr)</label>
+                        <input type="range" id="waterLevel" min="0.5" max="10" step="0.5" value="3.0">
+                        <span id="waterLevelVal">3.0 m</span>
+                    </div>
+
+                    <button id="runAnalysisBtn" class="btn-primary">
+                        <i class="fa-solid fa-chart-line"></i> Toshqin Xavfini Tahlil Qilish
+                    </button>
+                </section>
+
+                <!-- Real-Time Hydro Data Section -->
+                <section class="hydro-section">
+                    <h2><i class="fa-solid fa-water"></i> Real-Time Gidrologik Ma'lumot</h2>
+                    <div class="hydro-cards">
+                        <div class="hydro-card">
+                            <i class="fa-solid fa-gauge-high"></i>
+                            <div class="metric-info">
+                                <span class="metric-label">Hozirgi Oqim (m³/s)</span>
+                                <span class="metric-value" id="currentDischargeVal">Yuklanmoqda...</span>
+                            </div>
+                        </div>
+                        <div class="hydro-card">
+                            <i class="fa-solid fa-chart-line"></i>
+                            <div class="metric-info">
+                                <span class="metric-label">7 Kunlik Maks Oqim</span>
+                                <span class="metric-value" id="maxDischargeVal">Yuklanmoqda...</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="coord-info" id="selectedCoordInfo">
+                        <i class="fa-solid fa-location-dot"></i> Tanlangan nuqta: Toshkent (Markaz)
+                    </div>
+                </section>
+
+                <!-- Metrics / Impact Statistics -->
+                <section class="metrics-section">
+                    <h2><i class="fa-solid fa-chart-pie"></i> Ta'sir Ko'rsatkichlari</h2>
+                    <div class="metrics-grid">
+                        <div class="metric-card risk-high">
+                            <i class="fa-solid fa-triangle-exclamation"></i>
+                            <div class="metric-info">
+                                <span class="metric-label">Yuqori Xavf</span>
+                                <span class="metric-value" id="highRiskVal">1,240 kishi</span>
+                            </div>
+                        </div>
+                        <div class="metric-card risk-medium">
+                            <i class="fa-solid fa-circle-exclamation"></i>
+                            <div class="metric-info">
+                                <span class="metric-label">O'rta Xavf</span>
+                                <span class="metric-value" id="medRiskVal">3,850 kishi</span>
+                            </div>
+                        </div>
+                        <div class="metric-card infra">
+                            <i class="fa-solid fa-house-chimney-crack"></i>
+                            <div class="metric-info">
+                                <span class="metric-label">Xavf ostidagi binolar</span>
+                                <span class="metric-value" id="infraVal">342 ta</span>
+                            </div>
+                        </div>
+                        <div class="metric-card area">
+                            <i class="fa-solid fa-map"></i>
+                            <div class="metric-info">
+                                <span class="metric-label">Suv osti maydoni</span>
+                                <span class="metric-value" id="areaVal">14.2 km²</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Recommendations -->
+                <section class="recommendations-section">
+                    <h2><i class="fa-solid fa-shield-halved"></i> Tavsiyalar va Choralar</h2>
+                    <ul id="recList">
+                        <li><i class="fa-solid fa-circle-chevron-right"></i> Qirg'oq bo'yi aholisini ogohlantirish.</li>
+                        <li><i class="fa-solid fa-circle-chevron-right"></i> Evakuatsiya punktlarini shay holatga keltirish.</li>
+                    </ul>
+                </section>
+            </div>
+
+            <footer class="sidebar-footer">
+                <p>&copy; 2026 HydroSense. Flood Impact Analytics.</p>
+            </footer>
+        </aside>
+
+        <!-- Main Map View -->
+        <main class="map-container">
+            <div id="map"></div>
+        </main>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <!-- Custom JS -->
+    <script src="app.js"></script>
+</body>
+</html>
