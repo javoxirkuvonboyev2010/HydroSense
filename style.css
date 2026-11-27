@@ -912,6 +912,48 @@ input:focus-visible {
     color: var(--accent-cyan) !important;
 }
 
+/* Simulation Disclaimer Note */
+.sim-note-section {
+    background-color: rgba(14, 165, 233, 0.07);
+    border: 1px solid rgba(56, 189, 248, 0.22);
+    border-left: 3px solid var(--accent-cyan);
+    border-radius: var(--radius-md);
+    padding: 11px 13px;
+}
+
+.sim-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.sim-note > i {
+    color: var(--accent-cyan);
+    font-size: 0.9rem;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.sim-note-text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.sim-note-text strong {
+    font-size: 0.78rem;
+    color: var(--accent-cyan);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.sim-note-text span {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    line-height: 1.4;
+}
+
 /* Attribution & Popups */
 .leaflet-control-attribution {
     background: rgba(7, 13, 26, 0.82) !important;
@@ -939,12 +981,22 @@ input:focus-visible {
 
 .leaflet-popup-content-wrapper {
     border-radius: 10px !important;
+    max-width: calc(100vw - 24px);
+    overflow-wrap: break-word;
+    word-break: break-word;
+}
+
+.leaflet-popup {
+    max-width: calc(100vw - 24px) !important;
 }
 
 .leaflet-popup-content {
     margin: 11px 14px !important;
     font-size: 0.84rem;
     line-height: 1.45;
+    max-width: calc(100vw - 56px);
+    overflow-wrap: break-word;
+    word-break: break-word;
 }
 
 .leaflet-container a.leaflet-popup-close-button {
