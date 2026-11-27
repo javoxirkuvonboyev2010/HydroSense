@@ -1,0 +1,17 @@
+{
+  "name": "hydrosense",
+  "version": "1.0.0",
+  "description": "Flood Impact Analysis PWA and Capacitor App",
+  "private": true,
+  "scripts": {
+    "sync": "npx cap sync",
+    "sync:android": "npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/core": "^5.7.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^5.7.0",
+    "@capacitor/cli": "^5.7.0"
+  }
+}
