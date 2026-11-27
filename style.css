@@ -298,14 +298,14 @@ section h2 i {
 /* Region Selection Buttons */
 .region-buttons {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
 }
 
 .region-btn {
     width: 100%;
-    min-height: 46px;
-    padding: 9px 12px;
+    min-height: 48px;
+    padding: 8px 10px;
     border-radius: 10px;
     border: 1px solid var(--border-color);
     background-color: var(--bg-card);
@@ -313,8 +313,9 @@ section h2 i {
     cursor: pointer;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     text-align: left;
+    min-width: 0;
     transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease;
 }
 
@@ -913,11 +914,15 @@ input:focus-visible {
 
 /* Attribution & Popups */
 .leaflet-control-attribution {
-    background: rgba(7, 13, 26, 0.78) !important;
+    background: rgba(7, 13, 26, 0.82) !important;
     color: var(--text-muted) !important;
     border-top-left-radius: 8px;
-    padding: 2px 7px !important;
-    font-size: 0.68rem !important;
+    padding: 2px 8px !important;
+    font-size: 0.66rem !important;
+    max-width: 75vw;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .leaflet-control-attribution a {
@@ -975,7 +980,6 @@ input:focus-visible {
         border-right: none;
         border-top: 1px solid var(--border-strong);
         border-radius: 18px 18px 0 0;
-        margin-top: -12px;
         box-shadow: 0 -10px 30px rgba(2, 6, 23, 0.65);
     }
 
@@ -994,13 +998,13 @@ input:focus-visible {
     }
 
     .region-buttons {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .region-btn {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 6px;
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
         padding: 9px 10px;
     }
 
@@ -1009,11 +1013,16 @@ input:focus-visible {
     }
 
     .map-legend {
-        bottom: 22px;
-        left: 10px;
+        top: calc(12px + env(safe-area-inset-top, 0px));
+        bottom: auto;
+        left: 56px;
         padding: 5px 10px;
         gap: 9px;
         font-size: 0.7rem;
+    }
+
+    .leaflet-control-attribution {
+        max-width: calc(100vw - 16px);
     }
 
     .legend-hint {
@@ -1027,17 +1036,29 @@ input:focus-visible {
     }
 
     .region-buttons {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 7px;
     }
 
     .region-btn {
         flex-direction: row;
         align-items: center;
         min-height: 44px;
+        padding: 8px 9px;
+    }
+
+    .region-btn-icon {
+        width: 26px;
+        height: 26px;
+        font-size: 0.78rem;
+    }
+
+    .region-btn-text strong {
+        font-size: 0.8rem;
     }
 
     .region-btn-text small {
-        display: block;
+        display: none;
     }
 
     .form-group input[type="range"]::-webkit-slider-thumb {
@@ -1075,6 +1096,7 @@ input:focus-visible {
 }
 
 @media (max-width: 350px) {
+    .region-buttons,
     .metrics-grid {
         grid-template-columns: 1fr;
     }

@@ -57,11 +57,12 @@
 
                     <div class="form-group">
                         <label id="regionButtonsLabel" for="regionSelect">Hududni Tanlash</label>
-                        <!-- Accessible hidden select kept synced with app.js -->
+                        <!-- Accessible select kept synced with region buttons -->
                         <select id="regionSelect" class="sr-only-select" tabindex="-1" aria-hidden="true">
                             <option value="tashkent">Toshkent viloyati / Chirchiq havzasi</option>
                             <option value="fergana">Farg'ona vodiysi / Sirdaryo</option>
                             <option value="samarkand">Samarqand / Zarafshon</option>
+                            <option value="sardoba">Sardoba / Sirdaryo (Suv ombori)</option>
                         </select>
 
                         <!-- Tactile Region Selection Buttons -->
@@ -85,6 +86,13 @@
                                 <span class="region-btn-text">
                                     <strong>Samarqand / Zarafshon</strong>
                                     <small>Zarafshon vodiysi</small>
+                                </span>
+                            </button>
+                            <button type="button" class="region-btn" data-region="sardoba" aria-pressed="false">
+                                <span class="region-btn-icon" aria-hidden="true"><i class="fa-solid fa-shield-halved"></i></span>
+                                <span class="region-btn-text">
+                                    <strong>Sardoba / Sirdaryo</strong>
+                                    <small>Sardoba suv ombori havzasi</small>
                                 </span>
                             </button>
                         </div>
@@ -244,92 +252,5 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
     <!-- Custom JS -->
     <script src="app.js"></script>
-    <!-- Progressive UI Enhancement Bridge (keeps app.js untouched) -->
-    <script>
-        (function () {
-            const regionSelect = document.getElementById('regionSelect');
-            const regionButtons = document.querySelectorAll('.region-btn[data-region]');
-            const waterSlider = document.getElementById('waterLevel');
-            const severityBadge = document.getElementById('waterSeverityBadge');
-            const appContainer = document.getElementById('appContainer');
-            const toggleMapBtn = document.getElementById('toggleMapSizeBtn');
-
-            function syncRegionButtons(selectedKey) {
-                regionButtons.forEach((btn) => {
-                    const isActive = btn.getAttribute('data-region') === selectedKey;
-                    btn.classList.toggle('active', isActive);
-                    btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-                });
-            }
-
-            if (regionSelect && regionButtons.length) {
-                syncRegionButtons(regionSelect.value);
-
-                regionButtons.forEach((btn) => {
-                    btn.addEventListener('click', () => {
-                        const targetRegion = btn.getAttribute('data-region');
-                        if (!targetRegion) return;
-                        syncRegionButtons(targetRegion);
-                        if (regionSelect.value !== targetRegion) {
-                            regionSelect.value = targetRegion;
-                            regionSelect.dispatchEvent(new Event('change', { bubbles: true }));
-                        } else {
-                            // Re-trigger flyTo even if user taps the currently active region button
-                            regionSelect.dispatchEvent(new Event('change', { bubbles: true }));
-                        }
-                    });
-                });
-
-                regionSelect.addEventListener('change', (e) => {
-                    syncRegionButtons(e.target.value);
-                });
-            }
-
-            function updateSliderVisuals(value) {
-                if (!waterSlider) return;
-                const min = parseFloat(waterSlider.min || '0.5');
-                const max = parseFloat(waterSlider.max || '10');
-                const num = parseFloat(value);
-                const pct = Math.max(0, Math.min(100, ((num - min) / (max - min)) * 100));
-                waterSlider.style.setProperty('--slider-pct', pct + '%');
-                waterSlider.setAttribute('aria-valuenow', num.toFixed(1));
-
-                if (severityBadge) {
-                    severityBadge.classList.remove('severity-low', 'severity-medium', 'severity-high', 'severity-critical');
-                    if (num <= 2.0) {
-                        severityBadge.textContent = 'Past';
-                        severityBadge.classList.add('severity-low');
-                    } else if (num <= 4.5) {
-                        severityBadge.textContent = "O'rta";
-                        severityBadge.classList.add('severity-medium');
-                    } else if (num <= 7.5) {
-                        severityBadge.textContent = 'Yuqori';
-                        severityBadge.classList.add('severity-high');
-                    } else {
-                        severityBadge.textContent = 'Kritik';
-                        severityBadge.classList.add('severity-critical');
-                    }
-                }
-            }
-
-            if (waterSlider) {
-                updateSliderVisuals(waterSlider.value);
-                waterSlider.addEventListener('input', (e) => {
-                    updateSliderVisuals(e.target.value);
-                });
-            }
-
-            if (toggleMapBtn && appContainer) {
-                toggleMapBtn.addEventListener('click', () => {
-                    const expanded = appContainer.classList.toggle('map-expanded');
-                    toggleMapBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-                    // Trigger Leaflet size recalculation after layout change
-                    setTimeout(() => {
-                        window.dispatchEvent(new Event('resize'));
-                    }, 260);
-                });
-            }
-        })();
-    </script>
 </body>
 </html>
