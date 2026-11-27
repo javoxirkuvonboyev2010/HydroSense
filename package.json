@@ -1,17 +1,38 @@
 {
   "name": "hydrosense",
   "version": "1.0.0",
-  "description": "Flood Impact Analysis PWA and Capacitor App",
+  "description": "HydroSense - Flood Impact Analysis Desktop, PWA and Android App",
+  "main": "electron-main.js",
   "private": true,
   "scripts": {
     "sync": "npx cap sync",
-    "sync:android": "npx cap sync android"
+    "sync:android": "npx cap sync android",
+    "desktop": "electron .",
+    "build:win": "electron-builder --win portable --x64"
+  },
+  "build": {
+    "appId": "com.hydrosense.app",
+    "productName": "HydroSense",
+    "files": [
+      "electron-main.js",
+      "www/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ]
+    }
   },
   "dependencies": {
     "@capacitor/core": "^5.7.0"
   },
   "devDependencies": {
     "@capacitor/android": "^5.7.0",
-    "@capacitor/cli": "^5.7.0"
+    "@capacitor/cli": "^5.7.0",
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
   }
 }
