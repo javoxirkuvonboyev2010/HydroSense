@@ -1,0 +1,9 @@
+{
+  "appId": "com.hydrosense.app",
+  "appName": "HydroSense",
+  "webDir": ".",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}

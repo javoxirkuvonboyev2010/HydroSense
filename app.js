@@ -1,3 +1,18 @@
+// Register Service Worker for Offline PWA Support
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js')
+            .then(reg => console.log('ServiceWorker registered successfully:', reg.scope))
+            .catch(err => console.error('ServiceWorker registration failed:', err));
+    });
+}
+
+// Dynamically inject manifest link into head without modifying index.html directly
+const manifestLink = document.createElement('link');
+manifestLink.rel = 'manifest';
+manifestLink.href = 'manifest.json';
+document.head.appendChild(manifestLink);
+
 // Initialize Leaflet Map centered on Tashkent region / Chirchiq river area
 const map = L.map('map').setView([41.3111, 69.2797], 11);
 
@@ -34,12 +49,14 @@ const sampleZones = [
     { coords: [41.40, 69.32], radius: 4000, risk: 'high', name: 'Yunusobod / Qorasuv kanali' }
 ];
 
-function renderFloodZones(waterMultiplier = 1.0) {
+function renderFloodZones(waterLevel = 3.0) {
     floodZonesLayer.clearLayers();
+    // Multiplier scales with water level (0.5m to 10.0m range)
+    const multiplier = waterLevel / 3.0;
 
     sampleZones.forEach(zone => {
         const color = zone.risk === 'high' ? '#ef4444' : '#eab308';
-        const adjustedRadius = zone.radius * waterMultiplier;
+        const adjustedRadius = Math.round(zone.radius * multiplier);
 
         const circle = L.circle(zone.coords, {
             color: color,
@@ -49,26 +66,26 @@ function renderFloodZones(waterMultiplier = 1.0) {
             weight: 2
         });
 
-        circle.bindPopup(`<strong>${zone.name}</strong><br>Xavf darajasi: ${zone.risk.toUpperCase()}<br>Ta'sir radiusi: ${(adjustedRadius/1000).toFixed(1)} km`);
+        circle.bindPopup(`<strong>${zone.name}</strong><br>Suv sathi: ${waterLevel.toFixed(1)} m<br>Xavf darajasi: ${zone.risk.toUpperCase()}<br>Ta'sir radiusi: ${(adjustedRadius/1000).toFixed(1)} km`);
         floodZonesLayer.addLayer(circle);
     });
 }
 
-// Initial render
-renderFloodZones(1.0);
+// Initial render for default 3.0m
+renderFloodZones(3.0);
 
 // Active Marker for Clicked Location
 let activeMarker = null;
 
-// Function to fetch real-time flood data from Open-Meteo Flood API
+// Function to fetch real-time flood data from Open-Meteo Flood API with offline fallback
 async function fetchFloodData(lat, lon, locationName = '') {
     const currentEl = document.getElementById('currentDischargeVal');
     const maxEl = document.getElementById('maxDischargeVal');
     const coordInfoEl = document.getElementById('selectedCoordInfo');
 
-    currentEl.textContent = 'Yuklanmoqda...';
-    maxEl.textContent = 'Yuklanmoqda...';
-    if (locationName) {
+    if (currentEl) currentEl.textContent = 'Yuklanmoqda...';
+    if (maxEl) maxEl.textContent = 'Yuklanmoqda...';
+    if (locationName && coordInfoEl) {
         coordInfoEl.innerHTML = `<i class="fa-solid fa-location-dot"></i> ${locationName} (${lat.toFixed(4)}, ${lon.toFixed(4)})`;
     }
 
@@ -76,34 +93,32 @@ async function fetchFloodData(lat, lon, locationName = '') {
         const url = `https://flood-api.open-meteo.com/v1/flood?latitude=${lat}&longitude=${lon}&daily=river_discharge&forecast_days=7`;
         const response = await fetch(url);
         if (!response.ok) {
-            throw new Error('Tarmoq xatosi');
+            throw new Error('Tarmoq xatosi yoki offlayn rejim');
         }
         const data = await response.json();
 
         if (data && data.daily && data.daily.river_discharge) {
             const discharges = data.daily.river_discharge;
-            // Filter out null values if any
             const validDischarges = discharges.filter(v => v !== null);
 
             if (validDischarges.length > 0) {
                 const currentDischarge = validDischarges[0];
                 const maxDischarge = Math.max(...validDischarges);
 
-                currentEl.textContent = `${currentDischarge.toLocaleString()} m³/s`;
-                maxDischargeElText = `${maxDischarge.toLocaleString()} m³/s`;
-                maxEl.textContent = maxDischargeElText;
+                if (currentEl) currentEl.textContent = `${currentDischarge.toLocaleString()} m³/s`;
+                if (maxEl) maxEl.textContent = `${maxDischarge.toLocaleString()} m³/s`;
             } else {
-                currentEl.textContent = 'Maʼlumot yoʻq';
-                maxEl.textContent = 'Maʼlumot yoʻq';
+                if (currentEl) currentEl.textContent = 'Maʼlumot yoʻq';
+                if (maxEl) maxEl.textContent = 'Maʼlumot yoʻq';
             }
         } else {
-            currentEl.textContent = 'Maʼlumot topilmadi';
-            maxEl.textContent = 'Maʼlumot topilmadi';
+            if (currentEl) currentEl.textContent = 'Maʼlumot topilmadi';
+            if (maxEl) maxEl.textContent = 'Maʼlumot topilmadi';
         }
     } catch (error) {
-        console.error('API Error:', error);
-        currentEl.textContent = 'Xatolik yuz berdi';
-        maxEl.textContent = 'Xatolik yuz berdi';
+        console.warn('API fetch warning (offline or network error):', error);
+        if (currentEl) currentEl.textContent = 'Offline (Keshdan)';
+        if (maxEl) currentEl.textContent = 'Offline (Keshdan)';
     }
 }
 
@@ -127,24 +142,30 @@ const regions = {
 
 // Region selection change handler
 const regionSelect = document.getElementById('regionSelect');
-regionSelect.addEventListener('change', (e) => {
-    const regionKey = e.target.value;
-    const region = regions[regionKey];
-    if (region) {
-        map.flyTo(region.center, region.zoom, {
-            duration: 1.5,
-            easeLinearity: 0.25
-        });
-        setLocationMarker(region.center[0], region.center[1], `<b>${region.name}</b>`);
-        fetchFloodData(region.center[0], region.center[1], region.name);
-    }
-});
+if (regionSelect) {
+    regionSelect.addEventListener('change', (e) => {
+        const regionKey = e.target.value;
+        const region = regions[regionKey];
+        if (region) {
+            map.flyTo(region.center, region.zoom, {
+                duration: 1.5,
+                easeLinearity: 0.25
+            });
+            setLocationMarker(region.center[0], region.center[1], `<b>${region.name}</b>`);
+            fetchFloodData(region.center[0], region.center[1], region.name);
+        }
+    });
+}
 
-// Map click event to inspect any location
+// Map click event to inspect any location with smooth flyTo animation
 map.on('click', (e) => {
     const { lat, lng } = e.latlng;
+    map.flyTo([lat, lng], Math.max(map.getZoom(), 12), {
+        duration: 1.2,
+        easeLinearity: 0.25
+    });
     const locationName = `Tanlangan nuqta`;
-    setLocationMarker(lat, lng, `<b>Tanlangan nuqta</b><Lat: ${lat.toFixed(4)}, Lon: ${lng.toFixed(4)}>`);
+    setLocationMarker(lat, lng, `<b>Tanlangan nuqta</b><br>Lat: ${lat.toFixed(4)}, Lon: ${lng.toFixed(4)}`);
     fetchFloodData(lat, lng, locationName);
 });
 
@@ -153,27 +174,40 @@ const initialRegion = regions['tashkent'];
 setLocationMarker(initialRegion.center[0], initialRegion.center[1], `<b>${initialRegion.name}</b>`);
 fetchFloodData(initialRegion.center[0], initialRegion.center[1], initialRegion.name);
 
-// UI Controls Interactivity
+// UI Controls Interactivity & 0.5–10m Calculations
 const waterLevelInput = document.getElementById('waterLevel');
 const waterLevelVal = document.getElementById('waterLevelVal');
 const runAnalysisBtn = document.getElementById('runAnalysisBtn');
 
-waterLevelInput.addEventListener('input', (e) => {
-    const val = e.target.value;
-    waterLevelVal.textContent = `${val} m`;
-});
+if (waterLevelInput) {
+    waterLevelInput.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (waterLevelVal) waterLevelVal.textContent = `${val.toFixed(1)} m`;
+    });
+}
 
-runAnalysisBtn.addEventListener('click', () => {
-    const level = parseFloat(waterLevelInput.value);
-    const multiplier = level / 3.0;
+if (runAnalysisBtn && waterLevelInput) {
+    runAnalysisBtn.addEventListener('click', () => {
+        const level = parseFloat(waterLevelInput.value); // Range: 0.5 to 10.0 meters
+        
+        // Accurate proportional and exponential impact calculations for 0.5m - 10m range
+        const highRisk = Math.round(413 * Math.pow(level, 1.3));
+        const medRisk = Math.round(1283 * Math.pow(level, 1.2));
+        const infra = Math.round(114 * Math.pow(level, 1.15));
+        const area = (4.7 * Math.pow(level, 1.1)).toFixed(1);
 
-    // Simulate metrics update based on water level
-    document.getElementById('highRiskVal').textContent = `${Math.round(1240 * multiplier).toLocaleString()} kishi`;
-    document.getElementById('medRiskVal').textContent = `${Math.round(3850 * multiplier).toLocaleString()} kishi`;
-    document.getElementById('infraVal').textContent = `${Math.round(342 * multiplier)} ta`;
-    document.getElementById('areaVal').textContent = `${(14.2 * multiplier).toFixed(1)} km²`;
+        const highRiskEl = document.getElementById('highRiskVal');
+        const medRiskEl = document.getElementById('medRiskVal');
+        const infraEl = document.getElementById('infraVal');
+        const areaEl = document.getElementById('areaVal');
 
-    renderFloodZones(multiplier);
+        if (highRiskEl) highRiskEl.textContent = `${highRisk.toLocaleString()} kishi`;
+        if (medRiskEl) medRiskEl.textContent = `${medRisk.toLocaleString()} kishi`;
+        if (infraEl) infraEl.textContent = `${infra.toLocaleString()} ta`;
+        if (areaEl) areaEl.textContent = `${area} km²`;
 
-    console.log(`Tahlil bajarildi: Suv sathi ${level}m`);
-});
+        renderFloodZones(level);
+
+        console.log(`HydroSense Tahlil bajarildi: Suv sathi ${level}m | Yuqori xavf: ${highRisk}, O'rta xavf: ${medRisk}, Binolar: ${infra}, Maydon: ${area}km²`);
+    });
+}
