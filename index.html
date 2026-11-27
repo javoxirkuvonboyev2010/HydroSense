@@ -2,7 +2,8 @@
 <html lang="uz">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#070d1a">
     <title>HydroSense - Flood Impact Analysis</title>
     <!-- Leaflet CSS -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
@@ -12,106 +13,202 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div class="app-container">
-        <!-- Sidebar / Analysis Panel -->
-        <aside class="sidebar">
+    <div class="app-container" id="appContainer">
+        <!-- Sidebar / Analysis & Control Panel -->
+        <aside class="sidebar" aria-label="Tahlil va boshqaruv paneli">
             <header class="sidebar-header">
-                <div class="logo">
-                    <i class="fa-solid fa-water"></i>
-                    <span>HydroSense</span>
+                <div class="brand-wrap">
+                    <div class="logo">
+                        <span class="logo-icon" aria-hidden="true">
+                            <i class="fa-solid fa-water"></i>
+                        </span>
+                        <div class="logo-text">
+                            <span>HydroSense</span>
+                            <small class="brand-subtitle">Favqulodda Gidrologik Monitoring</small>
+                        </div>
+                    </div>
                 </div>
-                <span class="badge">v1.0.0</span>
+                <div class="header-actions">
+                    <span class="live-status" title="Monitoring faol">
+                        <span class="live-dot" aria-hidden="true"></span>
+                        LIVE
+                    </span>
+                    <span class="badge">v1.0.0</span>
+                    <button
+                        type="button"
+                        id="toggleMapSizeBtn"
+                        class="mobile-view-toggle"
+                        aria-expanded="false"
+                        aria-label="Xarita maydonini kengaytirish"
+                        title="Xarita / Panel nisbatini almashtirish"
+                    >
+                        <i class="fa-solid fa-up-down-left-right" aria-hidden="true"></i>
+                    </button>
+                </div>
             </header>
 
             <div class="sidebar-content">
                 <!-- Control Section -->
-                <section class="control-section">
-                    <h2><i class="fa-solid fa-sliders"></i> Tahlil Parametrlari</h2>
+                <section class="control-section" aria-labelledby="controlSectionTitle">
+                    <h2 id="controlSectionTitle">
+                        <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+                        Tahlil Parametrlari
+                    </h2>
+
                     <div class="form-group">
-                        <label for="regionSelect">Hududni Tanlash</label>
-                        <select id="regionSelect">
+                        <label id="regionButtonsLabel" for="regionSelect">Hududni Tanlash</label>
+                        <!-- Accessible hidden select kept synced with app.js -->
+                        <select id="regionSelect" class="sr-only-select" tabindex="-1" aria-hidden="true">
                             <option value="tashkent">Toshkent viloyati / Chirchiq havzasi</option>
                             <option value="fergana">Farg'ona vodiysi / Sirdaryo</option>
                             <option value="samarkand">Samarqand / Zarafshon</option>
                         </select>
+
+                        <!-- Tactile Region Selection Buttons -->
+                        <div class="region-buttons" role="group" aria-labelledby="regionButtonsLabel">
+                            <button type="button" class="region-btn active" data-region="tashkent" aria-pressed="true">
+                                <span class="region-btn-icon" aria-hidden="true"><i class="fa-solid fa-location-crosshairs"></i></span>
+                                <span class="region-btn-text">
+                                    <strong>Toshkent / Chirchiq</strong>
+                                    <small>Chirchiq daryo havzasi</small>
+                                </span>
+                            </button>
+                            <button type="button" class="region-btn" data-region="fergana" aria-pressed="false">
+                                <span class="region-btn-icon" aria-hidden="true"><i class="fa-solid fa-water"></i></span>
+                                <span class="region-btn-text">
+                                    <strong>Farg‘ona / Sirdaryo</strong>
+                                    <small>Sirdaryo oqim zonasi</small>
+                                </span>
+                            </button>
+                            <button type="button" class="region-btn" data-region="samarkand" aria-pressed="false">
+                                <span class="region-btn-icon" aria-hidden="true"><i class="fa-solid fa-mountain-sun"></i></span>
+                                <span class="region-btn-text">
+                                    <strong>Samarqand / Zarafshon</strong>
+                                    <small>Zarafshon vodiysi</small>
+                                </span>
+                            </button>
+                        </div>
                     </div>
 
-                    <div class="form-group">
-                        <label for="waterLevel">Suv sathi ko'tarilishi (metr)</label>
-                        <input type="range" id="waterLevel" min="0.5" max="10" step="0.5" value="3.0">
-                        <span id="waterLevelVal">3.0 m</span>
+                    <div class="form-group slider-group">
+                        <div class="slider-header">
+                            <label for="waterLevel">Suv sathi ko'tarilishi</label>
+                            <div class="slider-readout">
+                                <span id="waterSeverityBadge" class="severity-chip severity-medium">O'rta</span>
+                                <span id="waterLevelVal">3.0 m</span>
+                            </div>
+                        </div>
+                        <input type="range" id="waterLevel" min="0.5" max="10" step="0.5" value="3.0" aria-valuemin="0.5" aria-valuemax="10" aria-valuenow="3.0">
+                        <div class="slider-ticks" aria-hidden="true">
+                            <span>0.5 m</span>
+                            <span>3.0 m</span>
+                            <span>5.5 m</span>
+                            <span>8.0 m</span>
+                            <span>10.0 m</span>
+                        </div>
                     </div>
 
-                    <button id="runAnalysisBtn" class="btn-primary">
-                        <i class="fa-solid fa-chart-line"></i> Toshqin Xavfini Tahlil Qilish
+                    <button id="runAnalysisBtn" class="btn-primary" type="button">
+                        <i class="fa-solid fa-chart-line" aria-hidden="true"></i>
+                        <span>Toshqin Xavfini Tahlil Qilish</span>
                     </button>
                 </section>
 
                 <!-- Real-Time Hydro Data Section -->
-                <section class="hydro-section">
-                    <h2><i class="fa-solid fa-water"></i> Real-Time Gidrologik Ma'lumot</h2>
+                <section class="hydro-section" aria-labelledby="hydroSectionTitle">
+                    <div class="section-head-row">
+                        <h2 id="hydroSectionTitle">
+                            <i class="fa-solid fa-wave-square" aria-hidden="true"></i>
+                            Real-Time Gidrologik Ma'lumot
+                        </h2>
+                        <span class="api-pill">Open-Meteo</span>
+                    </div>
                     <div class="hydro-cards">
                         <div class="hydro-card">
-                            <i class="fa-solid fa-gauge-high"></i>
+                            <div class="hydro-icon" aria-hidden="true">
+                                <i class="fa-solid fa-gauge-high"></i>
+                            </div>
                             <div class="metric-info">
                                 <span class="metric-label">Hozirgi Oqim (m³/s)</span>
-                                <span class="metric-value" id="currentDischargeVal">Yuklanmoqda...</span>
+                                <span class="metric-value" id="currentDischargeVal" aria-live="polite">Yuklanmoqda...</span>
                             </div>
                         </div>
                         <div class="hydro-card">
-                            <i class="fa-solid fa-chart-line"></i>
+                            <div class="hydro-icon" aria-hidden="true">
+                                <i class="fa-solid fa-chart-line"></i>
+                            </div>
                             <div class="metric-info">
                                 <span class="metric-label">7 Kunlik Maks Oqim</span>
-                                <span class="metric-value" id="maxDischargeVal">Yuklanmoqda...</span>
+                                <span class="metric-value" id="maxDischargeVal" aria-live="polite">Yuklanmoqda...</span>
                             </div>
                         </div>
                     </div>
                     <div class="coord-info" id="selectedCoordInfo">
-                        <i class="fa-solid fa-location-dot"></i> Tanlangan nuqta: Toshkent (Markaz)
+                        <i class="fa-solid fa-location-dot" aria-hidden="true"></i> Tanlangan nuqta: Toshkent (Markaz)
                     </div>
                 </section>
 
                 <!-- Metrics / Impact Statistics -->
-                <section class="metrics-section">
-                    <h2><i class="fa-solid fa-chart-pie"></i> Ta'sir Ko'rsatkichlari</h2>
+                <section class="metrics-section" aria-labelledby="metricsSectionTitle">
+                    <h2 id="metricsSectionTitle">
+                        <i class="fa-solid fa-chart-pie" aria-hidden="true"></i>
+                        Ta'sir Ko'rsatkichlari
+                    </h2>
                     <div class="metrics-grid">
                         <div class="metric-card risk-high">
-                            <i class="fa-solid fa-triangle-exclamation"></i>
+                            <div class="metric-icon-badge" aria-hidden="true">
+                                <i class="fa-solid fa-triangle-exclamation"></i>
+                            </div>
                             <div class="metric-info">
                                 <span class="metric-label">Yuqori Xavf</span>
-                                <span class="metric-value" id="highRiskVal">1,240 kishi</span>
+                                <span class="metric-value" id="highRiskVal" aria-live="polite">1,240 kishi</span>
                             </div>
                         </div>
                         <div class="metric-card risk-medium">
-                            <i class="fa-solid fa-circle-exclamation"></i>
+                            <div class="metric-icon-badge" aria-hidden="true">
+                                <i class="fa-solid fa-circle-exclamation"></i>
+                            </div>
                             <div class="metric-info">
                                 <span class="metric-label">O'rta Xavf</span>
-                                <span class="metric-value" id="medRiskVal">3,850 kishi</span>
+                                <span class="metric-value" id="medRiskVal" aria-live="polite">3,850 kishi</span>
                             </div>
                         </div>
                         <div class="metric-card infra">
-                            <i class="fa-solid fa-house-chimney-crack"></i>
+                            <div class="metric-icon-badge" aria-hidden="true">
+                                <i class="fa-solid fa-house-chimney-crack"></i>
+                            </div>
                             <div class="metric-info">
                                 <span class="metric-label">Xavf ostidagi binolar</span>
-                                <span class="metric-value" id="infraVal">342 ta</span>
+                                <span class="metric-value" id="infraVal" aria-live="polite">342 ta</span>
                             </div>
                         </div>
                         <div class="metric-card area">
-                            <i class="fa-solid fa-map"></i>
+                            <div class="metric-icon-badge" aria-hidden="true">
+                                <i class="fa-solid fa-map"></i>
+                            </div>
                             <div class="metric-info">
                                 <span class="metric-label">Suv osti maydoni</span>
-                                <span class="metric-value" id="areaVal">14.2 km²</span>
+                                <span class="metric-value" id="areaVal" aria-live="polite">14.2 km²</span>
                             </div>
                         </div>
                     </div>
                 </section>
 
                 <!-- Recommendations -->
-                <section class="recommendations-section">
-                    <h2><i class="fa-solid fa-shield-halved"></i> Tavsiyalar va Choralar</h2>
+                <section class="recommendations-section" aria-labelledby="recSectionTitle">
+                    <h2 id="recSectionTitle">
+                        <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+                        Tavsiyalar va Choralar
+                    </h2>
                     <ul id="recList">
-                        <li><i class="fa-solid fa-circle-chevron-right"></i> Qirg'oq bo'yi aholisini ogohlantirish.</li>
-                        <li><i class="fa-solid fa-circle-chevron-right"></i> Evakuatsiya punktlarini shay holatga keltirish.</li>
+                        <li>
+                            <i class="fa-solid fa-circle-chevron-right" aria-hidden="true"></i>
+                            <span>Qirg'oq bo'yi aholisini ogohlantirish.</span>
+                        </li>
+                        <li>
+                            <i class="fa-solid fa-circle-chevron-right" aria-hidden="true"></i>
+                            <span>Evakuatsiya punktlarini shay holatga keltirish.</span>
+                        </li>
                     </ul>
                 </section>
             </div>
@@ -122,8 +219,24 @@
         </aside>
 
         <!-- Main Map View -->
-        <main class="map-container">
+        <main class="map-container" aria-label="Interaktiv toshqin xaritasi">
             <div id="map"></div>
+
+            <!-- Compact Floating Map Legend -->
+            <div class="map-legend" aria-label="Xarita shartli belgilari">
+                <span class="legend-item">
+                    <span class="legend-dot high" aria-hidden="true"></span>
+                    Yuqori xavf
+                </span>
+                <span class="legend-item">
+                    <span class="legend-dot medium" aria-hidden="true"></span>
+                    O'rta xavf
+                </span>
+                <span class="legend-item legend-hint">
+                    <i class="fa-solid fa-hand-pointer" aria-hidden="true"></i>
+                    Nuqta tanlash uchun bosing
+                </span>
+            </div>
         </main>
     </div>
 
@@ -131,5 +244,92 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
     <!-- Custom JS -->
     <script src="app.js"></script>
+    <!-- Progressive UI Enhancement Bridge (keeps app.js untouched) -->
+    <script>
+        (function () {
+            const regionSelect = document.getElementById('regionSelect');
+            const regionButtons = document.querySelectorAll('.region-btn[data-region]');
+            const waterSlider = document.getElementById('waterLevel');
+            const severityBadge = document.getElementById('waterSeverityBadge');
+            const appContainer = document.getElementById('appContainer');
+            const toggleMapBtn = document.getElementById('toggleMapSizeBtn');
+
+            function syncRegionButtons(selectedKey) {
+                regionButtons.forEach((btn) => {
+                    const isActive = btn.getAttribute('data-region') === selectedKey;
+                    btn.classList.toggle('active', isActive);
+                    btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+                });
+            }
+
+            if (regionSelect && regionButtons.length) {
+                syncRegionButtons(regionSelect.value);
+
+                regionButtons.forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const targetRegion = btn.getAttribute('data-region');
+                        if (!targetRegion) return;
+                        syncRegionButtons(targetRegion);
+                        if (regionSelect.value !== targetRegion) {
+                            regionSelect.value = targetRegion;
+                            regionSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                        } else {
+                            // Re-trigger flyTo even if user taps the currently active region button
+                            regionSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                        }
+                    });
+                });
+
+                regionSelect.addEventListener('change', (e) => {
+                    syncRegionButtons(e.target.value);
+                });
+            }
+
+            function updateSliderVisuals(value) {
+                if (!waterSlider) return;
+                const min = parseFloat(waterSlider.min || '0.5');
+                const max = parseFloat(waterSlider.max || '10');
+                const num = parseFloat(value);
+                const pct = Math.max(0, Math.min(100, ((num - min) / (max - min)) * 100));
+                waterSlider.style.setProperty('--slider-pct', pct + '%');
+                waterSlider.setAttribute('aria-valuenow', num.toFixed(1));
+
+                if (severityBadge) {
+                    severityBadge.classList.remove('severity-low', 'severity-medium', 'severity-high', 'severity-critical');
+                    if (num <= 2.0) {
+                        severityBadge.textContent = 'Past';
+                        severityBadge.classList.add('severity-low');
+                    } else if (num <= 4.5) {
+                        severityBadge.textContent = "O'rta";
+                        severityBadge.classList.add('severity-medium');
+                    } else if (num <= 7.5) {
+                        severityBadge.textContent = 'Yuqori';
+                        severityBadge.classList.add('severity-high');
+                    } else {
+                        severityBadge.textContent = 'Kritik';
+                        severityBadge.classList.add('severity-critical');
+                    }
+                }
+            }
+
+            if (waterSlider) {
+                updateSliderVisuals(waterSlider.value);
+                waterSlider.addEventListener('input', (e) => {
+                    updateSliderVisuals(e.target.value);
+                });
+            }
+
+            if (toggleMapBtn && appContainer) {
+                toggleMapBtn.addEventListener('click', () => {
+                    const expanded = appContainer.classList.toggle('map-expanded');
+                    toggleMapBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+                    // Trigger Leaflet size recalculation after layout change
+                    setTimeout(() => {
+                        window.dispatchEvent(new Event('resize'));
+                    }, 260);
+                });
+            }
+        })();
+    </script>
 </body>
 </html>
