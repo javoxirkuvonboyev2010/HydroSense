@@ -361,9 +361,10 @@ const floodZones = [
     }
 ];
 
-// Lock immutable center anchor for each zone so scaling never shifts position
+// Lock immutable baseLatLngs & center anchor for each zone so scaling never shifts position
 floodZones.forEach(zone => {
-    zone.fixedCenter = getPolygonCentroid(zone.baseCoords);
+    zone.baseLatLngs = zone.baseCoords;
+    zone.fixedCenter = getPolygonCentroid(zone.baseLatLngs);
     Object.freeze(zone);
 });
 
@@ -413,16 +414,16 @@ function getRiskIntensity(waterLevel) {
 
 function getScaleFactor(waterLevel) {
     const level = safeNum(waterLevel, 3.0);
-    // 3.0 m => 1.0x baseline; 0.5 m => 0.55x; 10.0 m => 1.85x around fixedCenter
+    // 0.5 m => 0.75x; 3.0 m => 1.00x; 10.0 m => 1.35x around fixedCenter
     return level <= 3.0
-        ? clamp(0.55 + ((level - 0.5) / 2.5) * 0.45, 0.55, 1.0)
-        : clamp(1.0 + ((level - 3.0) / 7.0) * 0.85, 1.0, 1.85);
+        ? clamp(0.75 + ((level - 0.5) / 2.5) * 0.25, 0.75, 1.0)
+        : clamp(1.0 + ((level - 3.0) / 7.0) * 0.35, 1.0, 1.35);
 }
 
 function getScaledPolygonVertices(zone, waterLevel) {
     const scale = getScaleFactor(waterLevel);
     const [cLat, cLon] = zone.fixedCenter;
-    return zone.baseCoords.map(([vLat, vLon]) => [
+    return zone.baseLatLngs.map(([vLat, vLon]) => [
         cLat + (vLat - cLat) * scale,
         cLon + (vLon - cLon) * scale
     ]);
