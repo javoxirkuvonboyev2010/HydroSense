@@ -411,6 +411,23 @@ function getRiskIntensity(waterLevel) {
     return clamp((level - 0.5) / 9.5, 0, 1);
 }
 
+function getScaleFactor(waterLevel) {
+    const level = safeNum(waterLevel, 3.0);
+    // 3.0 m => 1.0x baseline; 0.5 m => 0.55x; 10.0 m => 1.85x around fixedCenter
+    return level <= 3.0
+        ? clamp(0.55 + ((level - 0.5) / 2.5) * 0.45, 0.55, 1.0)
+        : clamp(1.0 + ((level - 3.0) / 7.0) * 0.85, 1.0, 1.85);
+}
+
+function getScaledPolygonVertices(zone, waterLevel) {
+    const scale = getScaleFactor(waterLevel);
+    const [cLat, cLon] = zone.fixedCenter;
+    return zone.baseCoords.map(([vLat, vLon]) => [
+        cLat + (vLat - cLat) * scale,
+        cLon + (vLon - cLon) * scale
+    ]);
+}
+
 function isPointInPolygon(point, vertices) {
     const [px, py] = point;
     let inside = false;
@@ -473,9 +490,10 @@ function initFloodZoneLayers(initialLevel) {
     floodZones.forEach(zone => {
         const isHigh = zone.risk === 'high';
         const color = isHigh ? '#ef4444' : '#eab308';
+        const vertices = getScaledPolygonVertices(zone, level);
         const popupHtml = buildZonePopupHtml(zone, level);
 
-        const polygon = L.polygon(zone.baseCoords, {
+        const polygon = L.polygon(vertices, {
             color,
             fillColor: color,
             fillOpacity: (isHigh ? 0.28 : 0.20) + intensity * 0.20,
@@ -517,7 +535,7 @@ function initFloodZoneLayers(initialLevel) {
     });
 }
 
-// Keep polygon baseCoords strictly fixed; only update visual intensity & popup text
+// Scale polygon smoothly around fixedCenter and update style & popup text
 function renderFloodZones(waterLevel) {
     const level = safeNum(waterLevel, 3.0);
     if (zoneLayerEntries.length === 0) {
@@ -528,7 +546,9 @@ function renderFloodZones(waterLevel) {
     const intensity = getRiskIntensity(level);
     zoneLayerEntries.forEach(({ zone, polygon, checkpoint }) => {
         const isHigh = zone.risk === 'high';
+        const vertices = getScaledPolygonVertices(zone, level);
         const popupHtml = buildZonePopupHtml(zone, level);
+        polygon.setLatLngs(vertices);
         polygon.setStyle({
             fillOpacity: (isHigh ? 0.28 : 0.20) + intensity * 0.20,
             weight: 2 + intensity * 1.2
@@ -551,7 +571,8 @@ function calculateImpactMetrics() {
     let zoneInfluence = 0;
 
     floodZones.forEach(zone => {
-        const distMeters = safeNum(getDistanceToPolygonMeters(lat, lon, zone.baseCoords), 1e9);
+        const vertices = getScaledPolygonVertices(zone, level);
+        const distMeters = safeNum(getDistanceToPolygonMeters(lat, lon, vertices), 1e9);
         const distKm = distMeters / 1000;
 
         if (distMeters < nearestDistanceMeters) {
