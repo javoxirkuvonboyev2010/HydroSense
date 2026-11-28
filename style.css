@@ -981,22 +981,84 @@ input:focus-visible {
 
 .leaflet-popup-content-wrapper {
     border-radius: 10px !important;
-    max-width: calc(100vw - 24px);
+    max-width: min(310px, calc(100vw - 44px));
     overflow-wrap: break-word;
     word-break: break-word;
 }
 
 .leaflet-popup {
-    max-width: calc(100vw - 24px) !important;
+    max-width: min(310px, calc(100vw - 44px)) !important;
 }
 
 .leaflet-popup-content {
-    margin: 11px 14px !important;
-    font-size: 0.84rem;
-    line-height: 1.45;
-    max-width: calc(100vw - 56px);
+    margin: 10px 12px !important;
+    font-size: 0.82rem;
+    line-height: 1.4;
+    max-width: min(286px, calc(100vw - 68px));
     overflow-wrap: break-word;
     word-break: break-word;
+}
+
+.zone-popup {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.zone-sector-badge {
+    display: inline-block;
+    align-self: flex-start;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
+.zone-sector-badge.badge-high {
+    background: var(--danger-soft);
+    color: #fca5a5;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.zone-sector-badge.badge-med {
+    background: var(--warning-soft);
+    color: #fde047;
+    border: 1px solid rgba(234, 179, 8, 0.35);
+}
+
+.zone-popup-detail {
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    margin: 0;
+}
+
+.zone-popup-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.76rem;
+    color: var(--text-main);
+    padding-top: 4px;
+    border-top: 1px solid var(--border-color);
+}
+
+.zone-popup-sim {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+}
+
+.leaflet-tooltip.zone-tooltip {
+    background: rgba(13, 21, 38, 0.94);
+    color: var(--text-main);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 4px 8px;
+    font-size: 0.76rem;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+
+.leaflet-tooltip-top.zone-tooltip::before {
+    border-top-color: var(--border-strong);
 }
 
 .leaflet-container a.leaflet-popup-close-button {
