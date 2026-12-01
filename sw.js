@@ -1,8 +1,9 @@
-const CACHE_NAME = 'hydrosense-cache-v5';
+const CACHE_NAME = 'hydrosense-cache-v6';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './style.css',
+  './hydro-model.js',
   './app.js',
   './manifest.json',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',

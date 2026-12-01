@@ -32,10 +32,77 @@ const darkOsmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png
     className: 'dark-osm-tile'
 });
 
-satelliteLayer.addTo(map);
+// 3. Zero-Network Offline Hydro-Topographic Canvas Grid Layer
+const OfflineHydroGridLayer = L.GridLayer.extend({
+    createTile: function (coords) {
+        const tile = document.createElement('canvas');
+        const size = this.getTileSize();
+        tile.width = size.x;
+        tile.height = size.y;
+        const ctx = tile.getContext('2d');
+        if (!ctx) return tile;
+
+        // Deep hydro-dark background
+        ctx.fillStyle = '#091120';
+        ctx.fillRect(0, 0, size.x, size.y);
+
+        // Subtle sub-grid
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+        ctx.lineWidth = 1;
+        const step = 64;
+        for (let p = step; p < size.x; p += step) {
+            ctx.beginPath();
+            ctx.moveTo(p, 0);
+            ctx.lineTo(p, size.y);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(0, p);
+            ctx.lineTo(size.x, p);
+            ctx.stroke();
+        }
+
+        // Tile border
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+        ctx.strokeRect(0, 0, size.x, size.y);
+
+        // Topographic coordinate label
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+        ctx.font = '10px monospace';
+        ctx.fillText(`Z${coords.z} (${coords.x}, ${coords.y})`, 8, 16);
+        return tile;
+    }
+});
+const offlineGridLayer = new OfflineHydroGridLayer({ maxZoom: 19, zIndex: 1 });
+
+let tileErrorCount = 0;
+let offlineMapActivated = false;
+function handleTileError() {
+    tileErrorCount += 1;
+    if ((tileErrorCount >= 4 || !navigator.onLine) && !offlineMapActivated) {
+        offlineMapActivated = true;
+        if (!map.hasLayer(offlineGridLayer)) {
+            offlineGridLayer.addTo(map);
+        }
+        updateConnectionBadge('offline');
+    }
+}
+satelliteLayer.on('tileerror', handleTileError);
+darkOsmLayer.on('tileerror', handleTileError);
+
+if (navigator.onLine) {
+    satelliteLayer.addTo(map);
+} else {
+    offlineMapActivated = true;
+    offlineGridLayer.addTo(map);
+}
 
 L.control.layers(
-    { "Sun'iy yo'ldosh (Satellite)": satelliteLayer, "Qorong'i xarita (OSM Dark)": darkOsmLayer },
+    {
+        "Sun'iy yo'ldosh (Satellite)": satelliteLayer,
+        "Qorong'i xarita (OSM Dark)": darkOsmLayer,
+        "Oflayn Gidro-To'r (Offline)": offlineGridLayer
+    },
     null,
     { position: 'topright' }
 ).addTo(map);
@@ -361,10 +428,12 @@ const floodZones = [
     }
 ];
 
+const HM = window.HydroModel;
+
 // Lock immutable baseLatLngs & center anchor for each zone so scaling never shifts position
 floodZones.forEach(zone => {
     zone.baseLatLngs = zone.baseCoords;
-    zone.fixedCenter = getPolygonCentroid(zone.baseLatLngs);
+    zone.fixedCenter = HM.getPolygonCentroid(zone.baseLatLngs);
     Object.freeze(zone);
 });
 
@@ -376,7 +445,8 @@ const appState = {
     locationName: regions.tashkent.name,
     waterLevel: 3.0,
     currentDischarge: null,
-    maxDischarge: null
+    maxDischarge: null,
+    dischargeSource: 'baseline'
 };
 
 const floodZonesLayer = L.layerGroup().addTo(map);
@@ -385,16 +455,30 @@ const zoneLayerEntries = []; // Persistent layer refs updated in place
 let activeMarker = null;
 let activeFetchId = 0;
 
-// ─── Geometry & Math Utilities ───────────────────────────────────────────────
-function clamp(value, min, max) {
-    if (!Number.isFinite(value)) return min;
-    return Math.min(max, Math.max(min, value));
+function updateConnectionBadge(mode) {
+    const pill = document.getElementById('connectionPill');
+    const label = document.getElementById('connectionLabel');
+    if (!pill || !label) return;
+    pill.classList.remove('is-offline', 'is-cached');
+    if (mode === 'offline') {
+        pill.classList.add('is-offline');
+        label.textContent = 'OFFLINE';
+        pill.title = "Internet yo'q — oflayn gidro-to'r va baza modeli faol";
+    } else if (mode === 'cache') {
+        pill.classList.add('is-cached');
+        label.textContent = 'CACHED';
+        pill.title = "Keshlangan gidrologik ma'lumot faol";
+    } else {
+        label.textContent = 'LIVE';
+        pill.title = 'Real-time monitoring faol';
+    }
 }
 
-function safeNum(val, fallback) {
-    const n = Number(val);
-    return Number.isFinite(n) ? n : fallback;
-}
+// ─── Geometry & Math Utilities (Delegated to HydroModel) ─────────────────────
+const clamp = HM.clamp;
+const safeNum = HM.safeNum;
+const getRiskIntensity = HM.getRiskIntensity;
+const getScaledPolygonVertices = HM.getScaledPolygonVertices;
 
 function getPopupOptions() {
     const isMobile = window.innerWidth <= 900;
@@ -405,60 +489,6 @@ function getPopupOptions() {
         autoPanPaddingTopLeft: L.point(isMobile ? 54 : 24, isMobile ? 52 : 24),
         autoPanPaddingBottomRight: L.point(isMobile ? 54 : 24, isMobile ? 24 : 24)
     };
-}
-
-function getRiskIntensity(waterLevel) {
-    const level = safeNum(waterLevel, 3.0);
-    return clamp((level - 0.5) / 9.5, 0, 1);
-}
-
-function getScaleFactor(waterLevel) {
-    const level = safeNum(waterLevel, 3.0);
-    // 0.5 m => 0.75x; 3.0 m => 1.00x; 10.0 m => 1.35x around fixedCenter
-    return level <= 3.0
-        ? clamp(0.75 + ((level - 0.5) / 2.5) * 0.25, 0.75, 1.0)
-        : clamp(1.0 + ((level - 3.0) / 7.0) * 0.35, 1.0, 1.35);
-}
-
-function getScaledPolygonVertices(zone, waterLevel) {
-    const scale = getScaleFactor(waterLevel);
-    const [cLat, cLon] = zone.fixedCenter;
-    return zone.baseLatLngs.map(([vLat, vLon]) => [
-        cLat + (vLat - cLat) * scale,
-        cLon + (vLon - cLon) * scale
-    ]);
-}
-
-function isPointInPolygon(point, vertices) {
-    const [px, py] = point;
-    let inside = false;
-    for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i++) {
-        const [xi, yi] = vertices[i];
-        const [xj, yj] = vertices[j];
-        const intersect = ((yi > py) !== (yj > py)) &&
-            (px < ((xj - xi) * (py - yi)) / ((yj - yi) || 1e-12) + xi);
-        if (intersect) inside = !inside;
-    }
-    return inside;
-}
-
-function getDistanceToPolygonMeters(lat, lon, vertices) {
-    if (isPointInPolygon([lat, lon], vertices)) {
-        return 0;
-    }
-    const pointLatLng = L.latLng(lat, lon);
-    let minMeters = Infinity;
-
-    for (let i = 0; i < vertices.length; i++) {
-        const a = vertices[i];
-        const b = vertices[(i + 1) % vertices.length];
-        const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        [a, mid, b].forEach(pt => {
-            const d = pointLatLng.distanceTo(L.latLng(pt[0], pt[1]));
-            if (d < minMeters) minMeters = d;
-        });
-    }
-    return minMeters;
 }
 
 function buildZonePopupHtml(zone, level) {
@@ -561,69 +591,45 @@ function renderFloodZones(waterLevel) {
 
 // ─── Impact Metrics Calculation ───────────────────────────────────────────────
 function calculateImpactMetrics() {
-    const level = safeNum(appState.waterLevel, 3.0);
-    const lat = safeNum(appState.lat, regions.tashkent.center[0]);
-    const lon = safeNum(appState.lon, regions.tashkent.center[1]);
-
-    let nearestZone = floodZones[0];
-    let nearestDistanceMeters = Infinity;
-    let inHighZone = false;
-    let inMediumZone = false;
-    let zoneInfluence = 0;
-
-    floodZones.forEach(zone => {
-        const vertices = getScaledPolygonVertices(zone, level);
-        const distMeters = safeNum(getDistanceToPolygonMeters(lat, lon, vertices), 1e9);
-        const distKm = distMeters / 1000;
-
-        if (distMeters < nearestDistanceMeters) {
-            nearestDistanceMeters = distMeters;
-            nearestZone = zone;
-        }
-
-        const inside = distMeters === 0;
-        if (inside) {
-            if (zone.risk === 'high') inHighZone = true;
-            else inMediumZone = true;
-        }
-
-        const riskWeight = zone.risk === 'high' ? 1.0 : 0.72;
-        const insideBonus = inside ? 0.58 : 0;
-        const falloff = Math.exp(-distKm / 10);
-        zoneInfluence += (falloff * 0.65 + insideBonus) * riskWeight * zone.densityWeight;
+    return HM.calculateImpactMetrics({
+        floodZones,
+        waterLevel: appState.waterLevel,
+        lat: appState.lat,
+        lon: appState.lon,
+        regionKey: appState.regionKey,
+        currentDischarge: appState.currentDischarge,
+        maxDischarge: appState.maxDischarge,
+        dischargeSource: appState.dischargeSource
     });
+}
 
-    const proximityScore = clamp(0.28 + zoneInfluence * 0.62, 0.28, 1.82);
-
-    const hasLive = typeof appState.currentDischarge === 'number' && Number.isFinite(appState.currentDischarge);
-    const hasMax = typeof appState.maxDischarge === 'number' && Number.isFinite(appState.maxDischarge);
-    const fallbackQ = safeNum(nearestZone.densityWeight, 1.0) * 36;
-    const effectiveDischarge = hasLive
-        ? appState.currentDischarge
-        : (hasMax ? appState.maxDischarge : fallbackQ);
-    const safeQ = safeNum(effectiveDischarge, fallbackQ);
-
-    const dischargeFactor = clamp(0.75 + Math.log10(Math.max(1, safeQ) + 1) * 0.28, 0.75, 1.80);
-
-    const highRisk = Math.round(310 * Math.pow(level, 1.28) * proximityScore * dischargeFactor);
-    const medRisk = Math.round(960 * Math.pow(level, 1.18) * (0.35 + proximityScore * 0.65) * (0.5 + dischargeFactor * 0.5));
-    const infra = Math.round(88 * Math.pow(level, 1.15) * proximityScore * (0.4 + dischargeFactor * 0.6));
-    const rawArea = 3.8 * Math.pow(level, 1.1) * (0.45 + proximityScore * 0.55) * (0.65 + dischargeFactor * 0.35);
-
-    const safeInt = n => (Number.isFinite(n) && n >= 0) ? n : 0;
-    const safeArea = Number.isFinite(rawArea) && rawArea >= 0 ? rawArea.toFixed(1) : '0.0';
-
-    return {
-        highRisk: safeInt(highRisk),
-        medRisk: safeInt(medRisk),
-        infra: safeInt(infra),
-        area: safeArea,
-        nearestZone,
-        nearestDistanceKm: nearestDistanceMeters / 1000,
-        inHighZone,
-        inMediumZone,
-        effectiveDischarge: safeQ
+function updateValidationUI(metrics) {
+    const val = HM.getValidationMetrics(
+        appState.regionKey,
+        appState.waterLevel,
+        metrics,
+        appState.dischargeSource
+    );
+    const set = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
     };
+    set('valConfidencePill', `${val.confidencePct}% Ishonchlilik`);
+    set('valBenchmarkName', val.benchmarkName);
+    set('valSpatialIoU', val.spatialIoU.toFixed(2));
+    set('valAreaAgreement', `${val.areaAgreementPct}%`);
+    set('valRmse', `${val.rmseMeters.toFixed(2)} m`);
+    set('valUncertainty', `±${val.uncertaintyPct}%`);
+    set('valDataSource', val.confidenceLabel);
+
+    const detailEl = document.getElementById('valBenchmarkDetail');
+    if (detailEl) {
+        detailEl.textContent =
+            `${val.benchmarkName} (${val.benchmarkWaterLevelM.toFixed(1)} m, ~${val.benchmarkRefAreaKm2} km², ` +
+            `${val.benchmarkRefAffected.toLocaleString()} kishi) bilan taqqoslandi. ` +
+            `Havza balandligi: ${val.elevationM} m | Bankfull chegara: ${val.bankfullStageM} m | ` +
+            `Joriy oshish: +${metrics.bankfullExceedanceM.toFixed(1)} m.`;
+    }
 }
 
 // ─── Recommendations ──────────────────────────────────────────────────────────
@@ -703,13 +709,110 @@ function updateImpactUI() {
     if (highRiskEl) highRiskEl.textContent = `${metrics.highRisk.toLocaleString()} kishi`;
     if (medRiskEl) medRiskEl.textContent = `${metrics.medRisk.toLocaleString()} kishi`;
     if (infraEl) infraEl.textContent = `${metrics.infra.toLocaleString()} ta`;
-    if (areaEl) areaEl.textContent = `${metrics.area} km²`;
+    if (areaEl) areaEl.textContent = `${metrics.area} km² (${metrics.areaRange})`;
 
+    const riskScoreVal = document.getElementById('riskScoreVal');
+    const riskScorePill = document.getElementById('riskScorePill');
+    if (riskScoreVal) riskScoreVal.textContent = String(metrics.riskScore);
+    if (riskScorePill) {
+        riskScorePill.classList.remove('tier-low', 'tier-medium', 'tier-high', 'tier-critical');
+        riskScorePill.classList.add(`tier-${metrics.riskTier}`);
+    }
+
+    updatePointSafetyAndAlert(metrics);
+    updateScenarioComparison();
     updateRecommendations(metrics);
+    updateValidationUI(metrics);
     return metrics;
 }
 
-// ─── Flood Data Fetch (Open-Meteo) ───────────────────────────────────────────
+function updatePointSafetyAndAlert(metrics) {
+    const safetyEl = document.getElementById('pointSafetyStatus');
+    const alertBanner = document.getElementById('criticalAlertBanner');
+    const alertDetail = document.getElementById('criticalAlertDetail');
+    const zoneName = metrics.nearestZone ? metrics.nearestZone.name : 'xavf zonasi';
+
+    if (safetyEl) {
+        safetyEl.classList.remove('is-safe', 'is-warn', 'is-danger');
+        if (metrics.inHighZone) {
+            safetyEl.classList.add('is-danger');
+            safetyEl.innerHTML = `<i class="fa-solid fa-circle-radiation" aria-hidden="true"></i><span>Yuqori xavf poligoni ichida (${zoneName})</span>`;
+        } else if (metrics.inMediumZone || metrics.nearestDistanceKm < 3.0) {
+            safetyEl.classList.add('is-warn');
+            safetyEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>Xavf zonasiga yaqin (${metrics.nearestDistanceKm.toFixed(1)} km — ${zoneName})</span>`;
+        } else {
+            safetyEl.classList.add('is-safe');
+            safetyEl.innerHTML = `<i class="fa-solid fa-shield-check" aria-hidden="true"></i><span>Xavfsiz nuqta (eng yaqin zonadan ${metrics.nearestDistanceKm.toFixed(1)} km)</span>`;
+        }
+    }
+
+    if (alertBanner) {
+        const isCritical = metrics.riskTier === 'critical' || (metrics.inHighZone && appState.waterLevel >= 6.0);
+        alertBanner.hidden = !isCritical;
+        if (isCritical && alertDetail) {
+            alertDetail.textContent =
+                `Xavf indeksi ${metrics.riskScore}/100 (${zoneName}). ` +
+                `${metrics.highRisk.toLocaleString()} kishi va ${metrics.infra.toLocaleString()} bino uchun tezkor evakuatsiya tavsiya etiladi.`;
+        }
+    }
+}
+
+function updateScenarioComparison() {
+    const tbody = document.getElementById('scenarioCompareBody');
+    if (!tbody) return;
+    const rows = HM.compareScenarios({
+        floodZones,
+        lat: appState.lat,
+        lon: appState.lon,
+        regionKey: appState.regionKey,
+        currentDischarge: appState.currentDischarge,
+        maxDischarge: appState.maxDischarge,
+        dischargeSource: appState.dischargeSource
+    });
+
+    tbody.textContent = '';
+    rows.forEach(r => {
+        const tr = document.createElement('tr');
+        if (Math.abs(r.waterLevel - appState.waterLevel) < 0.05) {
+            tr.classList.add('is-active-scenario');
+        }
+        const tierLabel = r.riskTier.toUpperCase();
+        tr.innerHTML =
+            `<td>${r.label}</td>` +
+            `<td>${r.waterLevel.toFixed(1)} m</td>` +
+            `<td><span class="tier-dot tier-${r.riskTier}">${r.riskScore} (${tierLabel})</span></td>` +
+            `<td>${r.areaKm2} km²</td>`;
+        tbody.appendChild(tr);
+    });
+}
+
+function getDischargeCacheKey(lat, lon) {
+    return `hydrosense_q_${lat.toFixed(2)}_${lon.toFixed(2)}`;
+}
+
+function saveDischargeCache(lat, lon, current, max) {
+    try {
+        localStorage.setItem(getDischargeCacheKey(lat, lon), JSON.stringify({
+            current,
+            max,
+            savedAt: Date.now()
+        }));
+    } catch (_) { /* ignore quota errors */ }
+}
+
+function loadDischargeCache(lat, lon) {
+    try {
+        const raw = localStorage.getItem(getDischargeCacheKey(lat, lon));
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && Number.isFinite(parsed.current) && Number.isFinite(parsed.max)) {
+            return parsed;
+        }
+    } catch (_) { /* ignore parse errors */ }
+    return null;
+}
+
+// ─── Flood Data Fetch (Open-Meteo + Cache + Offline Basin Fallback) ──────────
 async function fetchFloodData(lat, lon, locationName) {
     const requestId = ++activeFetchId;
     const currentEl = document.getElementById('currentDischargeVal');
@@ -721,6 +824,7 @@ async function fetchFloodData(lat, lon, locationName) {
     if (locationName) appState.locationName = locationName;
     appState.currentDischarge = null;
     appState.maxDischarge = null;
+    appState.dischargeSource = 'baseline';
 
     if (currentEl) currentEl.textContent = 'Yuklanmoqda...';
     if (maxEl) maxEl.textContent = 'Yuklanmoqda...';
@@ -733,11 +837,15 @@ async function fetchFloodData(lat, lon, locationName) {
     updateImpactUI();
 
     try {
+        if (!navigator.onLine) throw new Error('Browser offline');
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5000);
         const url =
             `https://flood-api.open-meteo.com/v1/flood` +
             `?latitude=${appState.lat}&longitude=${appState.lon}` +
             `&daily=river_discharge&forecast_days=7`;
-        const response = await fetch(url);
+        const response = await fetch(url, { signal: controller.signal });
+        clearTimeout(timeoutId);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
         if (requestId !== activeFetchId) return;
@@ -748,17 +856,35 @@ async function fetchFloodData(lat, lon, locationName) {
         if (valid.length > 0) {
             appState.currentDischarge = valid[0];
             appState.maxDischarge = Math.max(...valid);
+            appState.dischargeSource = 'live';
+            saveDischargeCache(appState.lat, appState.lon, appState.currentDischarge, appState.maxDischarge);
             if (currentEl) currentEl.textContent = `${valid[0].toLocaleString()} m³/s`;
             if (maxEl) maxEl.textContent = `${appState.maxDischarge.toLocaleString()} m³/s`;
+            updateConnectionBadge('live');
         } else {
-            if (currentEl) currentEl.textContent = "Ma'lumot yo'q";
-            if (maxEl) maxEl.textContent = "Ma'lumot yo'q";
+            throw new Error('Empty Open-Meteo discharge array');
         }
     } catch (err) {
         if (requestId !== activeFetchId) return;
-        console.warn('Open-Meteo API unavailable (offline or network):', err.message);
-        if (currentEl) currentEl.textContent = 'Offline (Keshdan)';
-        if (maxEl) maxEl.textContent = 'Offline (Keshdan)';
+        console.warn('Open-Meteo API fallback activated:', err.message);
+        const cached = loadDischargeCache(appState.lat, appState.lon);
+        if (cached) {
+            appState.currentDischarge = cached.current;
+            appState.maxDischarge = cached.max;
+            appState.dischargeSource = 'cache';
+            if (currentEl) currentEl.textContent = `${cached.current.toLocaleString()} m³/s (Kesh)`;
+            if (maxEl) maxEl.textContent = `${cached.max.toLocaleString()} m³/s (Kesh)`;
+            updateConnectionBadge(navigator.onLine ? 'cache' : 'offline');
+        } else {
+            const baseQ = HM.getBasinBaselineDischarge(appState.regionKey, appState.lat, appState.lon);
+            const peakQ = Math.round(baseQ * 1.45 * 10) / 10;
+            appState.currentDischarge = baseQ;
+            appState.maxDischarge = peakQ;
+            appState.dischargeSource = 'baseline';
+            if (currentEl) currentEl.textContent = `${baseQ.toLocaleString()} m³/s (Oflayn)`;
+            if (maxEl) maxEl.textContent = `${peakQ.toLocaleString()} m³/s (Oflayn)`;
+            updateConnectionBadge('offline');
+        }
     }
 
     if (requestId === activeFetchId) {
@@ -915,7 +1041,153 @@ if (toggleMapBtn && appContainer) {
     });
 }
 
+// ─── Scenario Presets ────────────────────────────────────────────────────────
+const presetButtons = document.querySelectorAll('.preset-btn[data-level]');
+function syncPresetButtons(level) {
+    presetButtons.forEach(btn => {
+        const btnLevel = safeNum(btn.getAttribute('data-level'), -1);
+        const isActive = Math.abs(btnLevel - level) < 0.05;
+        btn.classList.toggle('active', isActive);
+    });
+}
+
+if (waterLevelInput && presetButtons.length) {
+    waterLevelInput.addEventListener('input', e => {
+        syncPresetButtons(safeNum(e.target.value, 3.0));
+    });
+    presetButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const level = safeNum(btn.getAttribute('data-level'), 3.0);
+            waterLevelInput.value = String(level);
+            appState.waterLevel = level;
+            updateSliderVisuals(level);
+            syncPresetButtons(level);
+            renderFloodZones(level);
+            updateImpactUI();
+        });
+    });
+}
+
+// ─── Sidebar Tabs (Tahlil / Metodika / Validatsiya) ───────────────────────────
+const sidebarTabs = document.querySelectorAll('.sidebar-tab[data-tab]');
+const tabPanels = document.querySelectorAll('.tab-panel');
+sidebarTabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+        const target = tab.getAttribute('data-tab');
+        sidebarTabs.forEach(t => {
+            const active = t === tab;
+            t.classList.toggle('active', active);
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        tabPanels.forEach(panel => {
+            const match = panel.id === `panel-${target}`;
+            panel.classList.toggle('active', match);
+            panel.hidden = !match;
+        });
+    });
+});
+
+// ─── Export Analysis Report (JSON & CSV) ─────────────────────────────────────
+function buildCurrentReportPayload() {
+    const metrics = calculateImpactMetrics();
+    const validation = HM.getValidationMetrics(
+        appState.regionKey,
+        appState.waterLevel,
+        metrics,
+        appState.dischargeSource
+    );
+    const comparison = HM.compareScenarios({
+        floodZones,
+        lat: appState.lat,
+        lon: appState.lon,
+        regionKey: appState.regionKey,
+        currentDischarge: appState.currentDischarge,
+        maxDischarge: appState.maxDischarge,
+        dischargeSource: appState.dischargeSource
+    });
+    const report = {
+        generatedAt: new Date().toISOString(),
+        application: 'HydroSense v1.1 (Uzspace Hackathon - Analysis of Flood Impact)',
+        location: {
+            regionKey: appState.regionKey,
+            name: appState.locationName,
+            latitude: Number(appState.lat.toFixed(5)),
+            longitude: Number(appState.lon.toFixed(5))
+        },
+        scenario: {
+            waterLevelMeters: appState.waterLevel,
+            currentDischargeM3s: appState.currentDischarge,
+            max7DayDischargeM3s: appState.maxDischarge,
+            dischargeSource: appState.dischargeSource
+        },
+        impactMetrics: {
+            compositeRiskScore: metrics.riskScore,
+            riskTier: metrics.riskTier,
+            highRiskPopulation: metrics.highRisk,
+            mediumRiskPopulation: metrics.medRisk,
+            affectedBuildings: metrics.infra,
+            inundatedAreaKm2: Number(metrics.area),
+            uncertaintyRange: metrics.areaRange,
+            nearestHazardZone: metrics.nearestZone ? metrics.nearestZone.name : null,
+            nearestDistanceKm: Number(metrics.nearestDistanceKm.toFixed(2))
+        },
+        validation,
+        scenarioComparison: comparison
+    };
+    return { report, comparison };
+}
+
+function triggerFileDownload(content, mimeType, filename) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
+
+const exportReportBtn = document.getElementById('exportReportBtn');
+if (exportReportBtn) {
+    exportReportBtn.addEventListener('click', () => {
+        const { report } = buildCurrentReportPayload();
+        triggerFileDownload(
+            JSON.stringify(report, null, 2),
+            'application/json',
+            `hydrosense-report-${appState.regionKey}-${appState.waterLevel.toFixed(1)}m.json`
+        );
+    });
+}
+
+const exportCsvBtn = document.getElementById('exportCsvBtn');
+if (exportCsvBtn) {
+    exportCsvBtn.addEventListener('click', () => {
+        const { report, comparison } = buildCurrentReportPayload();
+        const csv = HM.formatReportCsv(report, comparison);
+        triggerFileDownload(
+            csv,
+            'text/csv;charset=utf-8',
+            `hydrosense-report-${appState.regionKey}-${appState.waterLevel.toFixed(1)}m.csv`
+        );
+    });
+}
+
+// ─── Online / Offline Network Listeners ──────────────────────────────────────
+window.addEventListener('offline', () => {
+    updateConnectionBadge('offline');
+    if (!map.hasLayer(offlineGridLayer)) {
+        offlineGridLayer.addTo(map);
+    }
+});
+
+window.addEventListener('online', () => {
+    fetchFloodData(appState.lat, appState.lon, appState.locationName);
+});
+
 // ─── Initial Render ───────────────────────────────────────────────────────────
+updateConnectionBadge(navigator.onLine ? 'live' : 'offline');
 renderFloodZones(appState.waterLevel);
 const initialRegion = regions.tashkent;
 setLocationMarker(

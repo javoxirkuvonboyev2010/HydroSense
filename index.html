@@ -29,11 +29,11 @@
                     </div>
                 </div>
                 <div class="header-actions">
-                    <span class="live-status" title="Monitoring faol">
+                    <span class="live-status" id="connectionPill" title="Monitoring holati">
                         <span class="live-dot" aria-hidden="true"></span>
-                        LIVE
+                        <span id="connectionLabel">LIVE</span>
                     </span>
-                    <span class="badge">v1.0.0</span>
+                    <span class="badge">v1.1</span>
                     <button
                         type="button"
                         id="toggleMapSizeBtn"
@@ -47,7 +47,24 @@
                 </div>
             </header>
 
+            <!-- Sidebar Navigation Tabs -->
+            <nav class="sidebar-tabs" role="tablist" aria-label="Bo'limlar">
+                <button type="button" class="sidebar-tab active" role="tab" aria-selected="true" data-tab="analysis" id="tabAnalysis">
+                    <i class="fa-solid fa-chart-area" aria-hidden="true"></i>
+                    <span>Tahlil</span>
+                </button>
+                <button type="button" class="sidebar-tab" role="tab" aria-selected="false" data-tab="methods" id="tabMethods">
+                    <i class="fa-solid fa-flask" aria-hidden="true"></i>
+                    <span>Metodika</span>
+                </button>
+                <button type="button" class="sidebar-tab" role="tab" aria-selected="false" data-tab="validation" id="tabValidation">
+                    <i class="fa-solid fa-check-double" aria-hidden="true"></i>
+                    <span>Validatsiya</span>
+                </button>
+            </nav>
+
             <div class="sidebar-content">
+                <div class="tab-panel active" id="panel-analysis" role="tabpanel" aria-labelledby="tabAnalysis">
                 <!-- Control Section -->
                 <section class="control-section" aria-labelledby="controlSectionTitle">
                     <h2 id="controlSectionTitle">
@@ -114,12 +131,28 @@
                             <span>8.0 m</span>
                             <span>10.0 m</span>
                         </div>
+                        <div class="preset-pills" role="group" aria-label="Tezkor ssenariylar">
+                            <button type="button" class="preset-btn" data-level="1.5">Normal (1.5m)</button>
+                            <button type="button" class="preset-btn" data-level="4.0">Heavy Rain (4.0m)</button>
+                            <button type="button" class="preset-btn" data-level="7.5">Dam Breach (7.5m)</button>
+                            <button type="button" class="preset-btn" data-level="9.5">Extreme Flood (9.5m)</button>
+                        </div>
                     </div>
 
-                    <button id="runAnalysisBtn" class="btn-primary" type="button">
-                        <i class="fa-solid fa-chart-line" aria-hidden="true"></i>
-                        <span>Toshqin Xavfini Tahlil Qilish</span>
-                    </button>
+                    <div class="action-row">
+                        <button id="runAnalysisBtn" class="btn-primary" type="button">
+                            <i class="fa-solid fa-chart-line" aria-hidden="true"></i>
+                            <span>Tahlil Qilish</span>
+                        </button>
+                        <button id="exportReportBtn" class="btn-secondary" type="button" title="JSON hisobotni yuklab olish">
+                            <i class="fa-solid fa-file-code" aria-hidden="true"></i>
+                            <span>JSON</span>
+                        </button>
+                        <button id="exportCsvBtn" class="btn-secondary" type="button" title="CSV hisobotni yuklab olish">
+                            <i class="fa-solid fa-file-csv" aria-hidden="true"></i>
+                            <span>CSV</span>
+                        </button>
+                    </div>
                 </section>
 
                 <!-- Real-Time Hydro Data Section -->
@@ -154,14 +187,30 @@
                     <div class="coord-info" id="selectedCoordInfo">
                         <i class="fa-solid fa-location-dot" aria-hidden="true"></i> Tanlangan nuqta: Toshkent (Markaz)
                     </div>
+                    <div class="point-safety-badge is-safe" id="pointSafetyStatus" aria-live="polite">
+                        <i class="fa-solid fa-shield-check" aria-hidden="true"></i>
+                        <span>Nuqta xavfsiz masofada</span>
+                    </div>
+                    <div class="critical-alert-banner" id="criticalAlertBanner" role="alert" hidden>
+                        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                        <div class="critical-alert-text">
+                            <strong>KRITIK TOSHQIN XAVFI!</strong>
+                            <span id="criticalAlertDetail">Tezkor evakuatsiya va damba nazorati talab etiladi.</span>
+                        </div>
+                    </div>
                 </section>
 
                 <!-- Metrics / Impact Statistics -->
                 <section class="metrics-section" aria-labelledby="metricsSectionTitle">
-                    <h2 id="metricsSectionTitle">
-                        <i class="fa-solid fa-chart-pie" aria-hidden="true"></i>
-                        Ta'sir Ko'rsatkichlari
-                    </h2>
+                    <div class="section-head-row">
+                        <h2 id="metricsSectionTitle">
+                            <i class="fa-solid fa-chart-pie" aria-hidden="true"></i>
+                            Ta'sir Ko'rsatkichlari
+                        </h2>
+                        <span class="risk-score-pill" id="riskScorePill" title="Kompozit Xavf Indeksi (0-100)">
+                            Xavf: <strong id="riskScoreVal">46</strong>/100
+                        </span>
+                    </div>
                     <div class="metrics-grid">
                         <div class="metric-card risk-high">
                             <div class="metric-icon-badge" aria-hidden="true">
@@ -202,6 +251,29 @@
                     </div>
                 </section>
 
+                <!-- Scenario Comparison Table -->
+                <section class="compare-section" aria-labelledby="compareSectionTitle">
+                    <h2 id="compareSectionTitle">
+                        <i class="fa-solid fa-table-columns" aria-hidden="true"></i>
+                        Ssenariylar Taqqoslash
+                    </h2>
+                    <div class="compare-table-wrap">
+                        <table class="compare-table">
+                            <thead>
+                                <tr>
+                                    <th>Ssenariy</th>
+                                    <th>Sath</th>
+                                    <th>Xavf</th>
+                                    <th>Maydon</th>
+                                </tr>
+                            </thead>
+                            <tbody id="scenarioCompareBody">
+                                <tr><td colspan="4">Hisoblanmoqda...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
                 <!-- Recommendations -->
                 <section class="recommendations-section" aria-labelledby="recSectionTitle">
                     <h2 id="recSectionTitle">
@@ -225,15 +297,90 @@
                     <div class="sim-note">
                         <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
                         <div class="sim-note-text">
-                            <strong>Simulyatsion model</strong>
-                            <span>Ko'rsatkichlar relyef, suv sathi (0.5–10 m) va daryo oqimi (m³/s) asosidagi hisoblash modeli natijasidir. Real favqulodda vaziyatlarda rasmiy gidrologik xizmat ma'lumotlariga murojaat qiling.</span>
+                            <strong>Simulyatsion model &amp; Oflayn rejim</strong>
+                            <span>Ko'rsatkichlar relyef, suv sathi (0.5–10 m) va daryo oqimi (m³/s) asosidagi hisoblash modeli natijasidir. Internet uzilganda kesh va oflayn gidro-to'r avtomatik ishga tushadi.</span>
                         </div>
                     </div>
                 </section>
+                </div>
+
+                <!-- Data & Methods Tab Panel -->
+                <div class="tab-panel" id="panel-methods" role="tabpanel" aria-labelledby="tabMethods" hidden>
+                    <section class="info-section">
+                        <h2><i class="fa-solid fa-database" aria-hidden="true"></i> Ma'lumot Manbalari (Data Sources)</h2>
+                        <ul class="info-list">
+                            <li><strong>Open-Meteo Flood API (GloFAS):</strong> 7 kunlik real-time daryo oqimi (<code>river_discharge</code>, m³/s) prognozi.</li>
+                            <li><strong>Relyef va Suv Yo'llari (DEM / HydroSHEDS):</strong> Chirchiq, Sirdaryo, Zarafshon va Sardoba havzalari bo'yicha yo'naltirilgan qirg'oq poligonlari.</li>
+                            <li><strong>Oflayn Kesh &amp; Baza:</strong> <code>localStorage</code> + Service Worker va hududiy kalibrlangan baza oqimi (internet uzilganda avtomatik fallback).</li>
+                        </ul>
+                    </section>
+
+                    <section class="info-section">
+                        <h2><i class="fa-solid fa-square-root-variable" aria-hidden="true"></i> Hisoblash Metodologiyasi</h2>
+                        <div class="formula-card">
+                            <div class="formula-title">1. Bosqich-Oqim Bog'lanishi (Stage-Discharge)</div>
+                            <code>F_Q = clamp(0.75 + 0.28 · log10(Q + 1), 0.75, 1.80)</code>
+                            <p>Daryo oqimi (Q) oshishi bilan gidrodinamik bosim va ta'sir koeffitsienti logarifmik ortadi.</p>
+                        </div>
+                        <div class="formula-card">
+                            <div class="formula-title">2. Masofaviy So'nish (Proximity Decay)</div>
+                            <code>I_zone = (0.65 · e^(-d / 10km) + I_inside) · W_risk · W_density</code>
+                            <p>Tanlangan nuqta xavf poligoni ichida bo'lsa to'liq bonus, tashqarida bo'lsa 10 km xarakterli masofa bilan eksponensial kamayadi.</p>
+                        </div>
+                        <div class="formula-card">
+                            <div class="formula-title">3. Kompozit Xavf Indeksi (0–100)</div>
+                            <code>Risk = Stage(45%) + Proximity(35%) + DischargeRatio(20%)</code>
+                            <p>Suv sathi, poligon yaqinligi va havza me'yoriy oqimidan oshish nisbatini birlashtiradi.</p>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Validation & Quality Tab Panel -->
+                <div class="tab-panel" id="panel-validation" role="tabpanel" aria-labelledby="tabValidation" hidden>
+                    <section class="info-section">
+                        <div class="section-head-row">
+                            <h2><i class="fa-solid fa-award" aria-hidden="true"></i> Validatsiya va Sifat Metrikalari</h2>
+                            <span class="confidence-pill" id="valConfidencePill">85% Ishonchlilik</span>
+                        </div>
+                        <div class="val-grid">
+                            <div class="val-card">
+                                <span class="val-label">Tarixiy Etalon (Benchmark)</span>
+                                <strong class="val-value" id="valBenchmarkName">Chirchiq Spring Peak (2023)</strong>
+                            </div>
+                            <div class="val-card">
+                                <span class="val-label">Fazoviy Moslik (Spatial IoU)</span>
+                                <strong class="val-value" id="valSpatialIoU">0.84</strong>
+                            </div>
+                            <div class="val-card">
+                                <span class="val-label">Maydon Mosligi (Agreement)</span>
+                                <strong class="val-value" id="valAreaAgreement">89%</strong>
+                            </div>
+                            <div class="val-card">
+                                <span class="val-label">Sath Xatoligi (RMSE)</span>
+                                <strong class="val-value" id="valRmse">0.34 m</strong>
+                            </div>
+                            <div class="val-card">
+                                <span class="val-label">Noaniqlik Oralig'i</span>
+                                <strong class="val-value" id="valUncertainty">±12%</strong>
+                            </div>
+                            <div class="val-card">
+                                <span class="val-label">Sath / Oqim Manbasi</span>
+                                <strong class="val-value" id="valDataSource">Live Open-Meteo</strong>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="info-section">
+                        <h2><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> Etalon Taqqoslash</h2>
+                        <div class="benchmark-box" id="valBenchmarkDetail">
+                            Tanlangan havza uchun tarixiy toshqin maydoni va qirg'oqdan oshish chegarasi (bankfull stage) bilan solishtirma natija.
+                        </div>
+                    </section>
+                </div>
             </div>
 
             <footer class="sidebar-footer">
-                <p>&copy; 2026 HydroSense. Flood Impact Analytics.</p>
+                <p>&copy; 2026 HydroSense — Kuvonboyev Javoxir, Normatova Nodira, Saydiyeva Shabnam, Xabibullayeva Mushtariy.</p>
             </footer>
         </aside>
 
@@ -261,6 +408,8 @@
 
     <!-- Leaflet JS -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <!-- Pure Hydrological & Validation Engine -->
+    <script src="hydro-model.js"></script>
     <!-- Custom JS -->
     <script src="app.js"></script>
 </body>
